@@ -1,0 +1,389 @@
+{% extends "base.html" %}
+
+{% block title %}Calendar - Autonomous Personal Organizer{% endblock %}
+
+{% block content %}
+<div class="header">
+    <h1><i class="fas fa-calendar-alt"></i> Calendar Integration</h1>
+    <p class="subtitle">Export and view your Google Calendar events</p>
+</div>
+
+<!-- OAuth Setup Modal (shown when not authenticated) -->
+<div id="oauthSetupCard" class="card" style="display: none; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white;">
+    <h2 style="color: white; margin-top: 0;"><i class="fas fa-lock"></i> Google Calendar Setup Required</h2>
+    <p style="font-size: 1.1em; opacity: 0.95;">To export tasks to your Google Calendar, you need to sign in with your Google account.</p>
+
+    <div id="setupStatus"></div>
+
+    <div class="button-group" style="margin-top: 20px;">
+        <a href="/auth/google" id="signInBtn" class="btn btn-large" style="background: white; color: #667eea; font-weight: bold; text-decoration: none;">
+            <i class="fab fa-google"></i> Sign in with Google
+        </a>
+        <button class="btn" style="background: rgba(255,255,255,0.2); color: white;" onclick="document.getElementById('setupInstructions').style.display = document.getElementById('setupInstructions').style.display === 'none' ? 'block' : 'none'">
+            <i class="fas fa-question-circle"></i> Setup Instructions
+        </button>
+    </div>
+
+    <div id="setupInstructions" style="display: none; margin-top: 20px; padding: 15px; background: rgba(0,0,0,0.2); border-radius: 8px;">
+        <h4 style="color: white; margin-top: 0;">First-time setup steps:</h4>
+        <ol style="text-align: left; opacity: 0.95;">
+            <li>Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank" style="color: #ffd700;">Google Cloud Console</a></li>
+            <li>Create a new project or select an existing one</li>
+            <li>Enable "Google Calendar API"</li>
+            <li>Create OAuth 2.0 credentials (<strong>Web application</strong>)</li>
+            <li>Add Authorized redirect URI: <code style="background: rgba(255,255,255,0.2); padding: 2px 6px; border-radius: 3px;">http://localhost:5000/oauth2callback</code></li>
+            <li>Download the credentials.json file</li>
+            <li>Replace the existing credentials.json in the project folder</li>
+            <li>Click "Sign in with Google" above</li>
+        </ol>
+    </div>
+</div>
+
+<div class="grid-2">
+    <div class="card">
+        <h3><i class="fas fa-calendar-plus"></i> Export to Google Calendar</h3>
+        <p>Export your saved tasks to Google Calendar with one click.</p>
+
+        <div class="info-box warning">
+            <i class="fas fa-exclamation-triangle"></i>
+            <div>
+                <p><strong>RECOMMENDED: Try Mock Mode First</strong></p>
+                <p>Click "Preview (Mock)" below to test the export feature without setting up Google Calendar. This will show you what would be exported without making any actual changes.</p>
+                <p>To use real Google Calendar export, follow the instructions in <code>SETUP_CALENDAR.md</code></p>
+            </div>
+        </div>
+
+        <div class="info-box">
+            <i class="fas fa-info-circle"></i>
+            <div>
+                <p><strong>What happens when you export:</strong></p>
+                <ul>
+                    <li>Tasks are created as calendar events</li>
+                    <li>Priority determines color (Red=High, Yellow=Medium, Green=Low)</li>
+                    <li>Recurring tasks follow their schedule</li>
+                    <li>Categories are saved in event metadata</li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="button-group">
+            <button class="btn btn-primary btn-large" onclick="exportTasks(true)">
+                <i class="fas fa-eye"></i> Preview Export (Mock Mode)
+            </button>
+            <button class="btn btn-success" onclick="exportTasks(false)">
+                <i class="fas fa-calendar-plus"></i> Export to Real Calendar
+            </button>
+        </div>
+
+        <div id="exportStatus" class="mt-3"></div>
+    </div>
+
+    <div class="card">
+        <h3><i class="fas fa-exclamation-triangle"></i> Conflict Detection</h3>
+        <p>Check for scheduling conflicts before exporting.</p>
+
+        <div class="info-box warning">
+            <i class="fas fa-exclamation-triangle"></i>
+            <div>
+                <p><strong>Why check conflicts?</strong></p>
+                <ul>
+                    <li>Avoid double-booking</li>
+                    <li>See overlapping events</li>
+                    <li>Adjust times before exporting</li>
+                </ul>
+            </div>
+        </div>
+
+        <button class="btn btn-warning btn-large" onclick="checkConflicts()">
+            <i class="fas fa-search"></i> Check for Conflicts
+        </button>
+
+        <div id="conflictResults" class="mt-3"></div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h3><i class="fas fa-clock"></i> Upcoming Calendar Events</h3>
+        <button class="btn btn-primary" onclick="loadUpcomingEvents()">
+            <i class="fas fa-sync-alt"></i> Refresh
+        </button>
+    </div>
+
+    <div class="form-group" style="max-width: 200px;">
+        <label for="maxEvents">Number of events:</label>
+        <input type="number" id="maxEvents" value="10" min="1" max="50" class="form-control">
+    </div>
+
+    <div id="upcomingEvents">
+        <div class="empty-state">
+            <i class="fas fa-calendar"></i>
+            <p>Click "Refresh" to load upcoming events</p>
+        </div>
+    </div>
+</div>
+
+<script>
+// Check auth status when page loads
+async function checkAuthStatus() {
+    try {
+        const response = await fetch('/api/auth/status');
+        const data = await response.json();
+
+        if (data.success) {
+            const authData = data.data;
+
+            // Show setup card if not ready
+            if (!authData.ready_to_export) {
+                document.getElementById('oauthSetupCard').style.display = 'block';
+
+                // Update status message
+                const setupStatus = document.getElementById('setupStatus');
+                if (!authData.has_credentials) {
+                    setupStatus.innerHTML = `
+                        <div class="warning-box" style="background: rgba(255,255,255,0.2); border: none;">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <p style="color: white;">credentials.json not found. Please follow the setup instructions below.</p>
+                        </div>
+                    `;
+                } else if (!authData.is_configured) {
+                    setupStatus.innerHTML = `
+                        <div class="warning-box" style="background: rgba(255,255,255,0.2); border: none;">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <p style="color: white;">credentials.json contains placeholder values. Please download real OAuth credentials from Google Cloud Console.</p>
+                        </div>
+                    `;
+                } else if (!authData.has_token) {
+                    setupStatus.innerHTML = `
+                        <div class="info-box" style="background: rgba(255,255,255,0.2); border: none;">
+                            <i class="fas fa-info-circle"></i>
+                            <p style="color: white;">Credentials found! Click "Sign in with Google" to authenticate.</p>
+                        </div>
+                    `;
+                }
+            } else {
+                // Hide setup card if authenticated
+                document.getElementById('oauthSetupCard').style.display = 'none';
+            }
+        }
+    } catch (error) {
+        console.error('Error checking auth status:', error);
+    }
+}
+
+// Check for auth status on page load
+document.addEventListener('DOMContentLoaded', function() {
+    checkAuthStatus();
+
+    // Check for auth callback parameters
+    const urlParams = new URLSearchParams(window.location.search);
+    const authStatus = urlParams.get('auth');
+
+    if (authStatus === 'success') {
+        showNotification('Successfully authenticated with Google Calendar!', 'success');
+        // Remove the query parameter
+        window.history.replaceState({}, document.title, "/calendar");
+        // Hide the setup card
+        document.getElementById('oauthSetupCard').style.display = 'none';
+    } else if (authStatus === 'failed') {
+        showNotification('Authentication failed. Please try again.', 'error');
+    } else if (authStatus === 'error') {
+        const message = urlParams.get('message');
+        showNotification('Error: ' + (message || 'Unknown error'), 'error');
+    }
+});
+
+async function exportTasks(mock = false) {
+    const status = document.getElementById('exportStatus');
+
+    if (!confirm(mock ? 'Preview export (no changes will be made)?' : 'Export all tasks to Google Calendar?')) {
+        return;
+    }
+
+    status.innerHTML = `
+        <div class="loading-state">
+            <i class="fas fa-spinner fa-spin"></i>
+            <p>${mock ? 'Previewing...' : 'Exporting...'}</p>
+        </div>
+    `;
+
+    try {
+        const response = await fetch('/api/export', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ use_mock: mock })
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            status.innerHTML = `
+                <div class="success-box">
+                    <i class="fas fa-check-circle"></i>
+                    <p>${data.data.message}</p>
+                </div>
+            `;
+            showNotification(data.data.message, 'success');
+        } else {
+            status.innerHTML = `
+                <div class="error-box">
+                    <i class="fas fa-times-circle"></i>
+                    <p>${data.error || 'Export failed'}</p>
+                </div>
+            `;
+            showNotification(data.error || 'Export failed', 'error');
+        }
+    } catch (error) {
+        status.innerHTML = `
+            <div class="error-box">
+                <i class="fas fa-times-circle"></i>
+                <p>Error: ${error.message}</p>
+            </div>
+        `;
+        showNotification('Error: ' + error.message, 'error');
+    }
+}
+
+async function checkConflicts() {
+    const results = document.getElementById('conflictResults');
+
+    results.innerHTML = `
+        <div class="loading-state">
+            <i class="fas fa-spinner fa-spin"></i>
+            <p>Checking for conflicts...</p>
+        </div>
+    `;
+
+    try {
+        const response = await fetch('/api/conflicts', {
+            method: 'POST'
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            if (data.has_conflicts) {
+                let html = '<div class="warning-box"><i class="fas fa-exclamation-triangle"></i><div>';
+                html += `<p><strong>Found ${data.conflicts.length} conflict(s):</strong></p><ul>`;
+
+                data.conflicts.forEach(c => {
+                    html += `<li><strong>${c.task_title}</strong> conflicts with:<ul>`;
+                    c.conflicts.forEach(conflict => {
+                        html += `<li>${conflict.title} (${formatDateTime(conflict.start)})</li>`;
+                    });
+                    html += '</ul></li>';
+                });
+
+                html += '</ul></div></div>';
+                results.innerHTML = html;
+                showNotification(`Found ${data.conflicts.length} conflict(s)!`, 'warning');
+            } else {
+                results.innerHTML = `
+                    <div class="success-box">
+                        <i class="fas fa-check-circle"></i>
+                        <p>No conflicts found! All tasks can be scheduled. ✓</p>
+                    </div>
+                `;
+                showNotification('No conflicts found!', 'success');
+            }
+        } else {
+            results.innerHTML = `
+                <div class="error-box">
+                    <i class="fas fa-times-circle"></i>
+                    <p>${data.error || 'Failed to check conflicts'}</p>
+                </div>
+            `;
+            showNotification(data.error || 'Failed to check conflicts', 'error');
+        }
+    } catch (error) {
+        results.innerHTML = `
+            <div class="error-box">
+                <i class="fas fa-times-circle"></i>
+                <p>Error: ${error.message}</p>
+            </div>
+        `;
+        showNotification('Error: ' + error.message, 'error');
+    }
+}
+
+async function loadUpcomingEvents() {
+    const container = document.getElementById('upcomingEvents');
+    const maxEvents = document.getElementById('maxEvents').value;
+
+    container.innerHTML = `
+        <div class="loading-state">
+            <i class="fas fa-spinner fa-spin"></i>
+            <p>Loading events...</p>
+        </div>
+    `;
+
+    try {
+        const response = await fetch(`/api/calendar/events?max_results=${maxEvents}`);
+        const data = await response.json();
+
+        if (data.success) {
+            if (data.events.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <i class="fas fa-calendar"></i>
+                        <p>No upcoming events found</p>
+                    </div>
+                `;
+                return;
+            }
+
+            let html = '<div class="events-list">';
+
+            data.events.forEach(event => {
+                const start = event.start.dateTime || event.start.date;
+                html += `
+                    <div class="event-card">
+                        <div class="event-time">
+                            <i class="fas fa-calendar-day"></i>
+                            ${formatDateTime(start)}
+                        </div>
+                        <div class="event-details">
+                            <h4>${event.summary}</h4>
+                            ${event.description ? `<p>${event.description.substring(0, 100)}...</p>` : ''}
+                        </div>
+                    </div>
+                `;
+            });
+
+            html += '</div>';
+            container.innerHTML = html;
+            showNotification(`Loaded ${data.events.length} event(s)`, 'success');
+        } else {
+            container.innerHTML = `
+                <div class="error-box">
+                    <i class="fas fa-times-circle"></i>
+                    <p>${data.error || 'Failed to load events'}</p>
+                </div>
+            `;
+            showNotification(data.error || 'Failed to load events', 'error');
+        }
+    } catch (error) {
+        container.innerHTML = `
+            <div class="error-box">
+                <i class="fas fa-times-circle"></i>
+                <p>Error: ${error.message}</p>
+            </div>
+        `;
+        showNotification('Error: ' + error.message, 'error');
+    }
+}
+
+function formatDateTime(isoString) {
+    const date = new Date(isoString);
+    return date.toLocaleString('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit'
+    });
+}
+</script>
+{% endblock %}

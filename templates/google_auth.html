@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+
+{% block title %}Google Sign-In - Autonomous Personal Organizer{% endblock %}
+
+{% block content %}
+<div class="header">
+    <h1><i class="fab fa-google"></i> Connect to Google Calendar</h1>
+    <p class="subtitle">Sign in with your Google account to export tasks</p>
+</div>
+
+<div class="card" style="max-width: 600px; margin: 40px auto;">
+    <div style="text-align: center; padding: 40px;">
+        <div id="authStatus">
+            <i class="fas fa-calendar fa-4x" style="color: #1a73e8; margin-bottom: 20px;"></i>
+            <h2>Ready to Connect</h2>
+            <p style="color: #666; margin: 20px 0;">Click the button below to sign in with your Google account and grant calendar access.</p>
+        </div>
+
+        <!-- Google Sign-In Button -->
+        <div id="g_id_onload"
+             data-client_id="YOUR_CLIENT_ID.apps.googleusercontent.com"
+             data-callback="handleCredentialResponse"
+             data-auto_prompt="false">
+        </div>
+        <div class="g_id_signin"
+             data-type="standard"
+             data-size="large"
+             data-theme="outline"
+             data-text="sign_in_with"
+             data-shape="rectangular"
+             data-logo_alignment="left">
+        </div>
+
+        <div style="margin-top: 30px;">
+            <p style="font-size: 14px; color: #666;">
+                By signing in, you authorize this app to create and manage calendar events on your behalf.
+            </p>
+        </div>
+
+        <div id="error-message" style="display: none; margin-top: 20px; padding: 15px; background: #f8d7da; border-radius: 5px; color: #721c24;"></div>
+        <div id="success-message" style="display: none; margin-top: 20px; padding: 15px; background: #d4edda; border-radius: 5px; color: #155724;"></div>
+    </div>
+</div>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+function handleCredentialResponse(response) {
+    document.getElementById('authStatus').innerHTML = '<i class="fas fa-spinner fa-spin fa-3x" style="color: #1a73e8;"></i><p>Authenticating...</p>';
+
+    // Send the credential to your backend
+    fetch('/api/auth/google', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            credential: response.credential
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            document.getElementById('success-message').style.display = 'block';
+            document.getElementById('success-message').textContent = 'Successfully connected! Redirecting to calendar...';
+
+            setTimeout(() => {
+                window.location.href = '/calendar';
+            }, 2000);
+        } else {
+            document.getElementById('error-message').style.display = 'block';
+            document.getElementById('error-message').textContent = 'Authentication failed: ' + (data.error || 'Unknown error');
+            document.getElementById('authStatus').innerHTML = '<i class="fas fa-exclamation-circle fa-3x" style="color: #dc3545;"></i><p style="color: #dc3545;">Authentication Failed</p>';
+        }
+    })
+    .catch(error => {
+        document.getElementById('error-message').style.display = 'block';
+        document.getElementById('error-message').textContent = 'Error: ' + error.message;
+        document.getElementById('authStatus').innerHTML = '<i class="fas fa-exclamation-circle fa-3x" style="color: #dc3545;"></i><p style="color: #dc3545;">Connection Error</p>';
+    });
+}
+</script>
+
+<div class="card" style="max-width: 600px; margin: 40px auto; background: #f8f9fa;">
+    <h3><i class="fas fa-question-circle"></i> Don't have OAuth credentials yet?</h3>
+    <p>You need to set up Google OAuth credentials first. Here's how:</p>
+    <ol>
+        <li>Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank">Google Cloud Console</a></li>
+        <li>Create OAuth 2.0 credentials (Web Application)</li>
+        <li>Add authorized JavaScript origins: <code>http://localhost:5000</code></li>
+        <li>Download the credentials and update CLIENT_ID above</li>
+    </ol>
+</div>
+{% endblock %}

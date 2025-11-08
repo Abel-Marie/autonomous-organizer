@@ -1,0 +1,280 @@
+{% extends "base.html" %}
+
+{% block title %}Home - Autonomous Personal Organizer{% endblock %}
+
+{% block content %}
+<div class="header">
+    <h1><i class="fas fa-magic"></i> Autonomous Personal Organizer</h1>
+    <p class="subtitle">Let AI organize your week with natural language</p>
+</div>
+
+<div class="card hero-card">
+    <div class="hero-content">
+        <div class="hero-icon">
+            <i class="fas fa-robot"></i>
+        </div>
+        <h2>Transform Your Tasks into Organized Events</h2>
+        <p>Simply describe your week in natural language, and let AI parse, prioritize, and schedule everything for you.</p>
+    </div>
+</div>
+
+<div class="grid-2">
+    <div class="card">
+        <h3><i class="fas fa-pencil-alt"></i> Add Tasks</h3>
+        <form id="taskForm">
+            <div class="form-group">
+                <label for="taskInput">Describe your tasks:</label>
+                <textarea
+                    id="taskInput"
+                    name="taskInput"
+                    rows="10"
+                    placeholder="Example:&#10;&#10;This week I need to:&#10;- Team meeting Monday 10am (high priority)&#10;- Gym session Tuesday and Thursday 6pm&#10;- Doctor appointment Wednesday 2pm&#10;- Submit project report by Friday 5pm&#10;- Coffee with Sarah on Saturday afternoon"
+                    required
+                ></textarea>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label>
+                        <input type="checkbox" id="useMock" name="useMock">
+                        Use Mock Mode (no API calls)
+                    </label>
+                </div>
+            </div>
+
+            <div class="button-group">
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-magic"></i> Process with AI
+                </button>
+                <button type="button" class="btn btn-secondary" onclick="clearInput()">
+                    <i class="fas fa-eraser"></i> Clear
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3><i class="fas fa-tasks"></i> Processed Tasks</h3>
+        <div id="tasksPreview">
+            <div class="empty-state">
+                <i class="fas fa-inbox"></i>
+                <p>No tasks yet. Process some tasks to see them here!</p>
+            </div>
+        </div>
+
+        <div id="taskActions" style="display: none;" class="button-group mt-3">
+            <button class="btn btn-success" onclick="exportToCalendar()">
+                <i class="fas fa-calendar-plus"></i> Export to Calendar
+            </button>
+            <button class="btn btn-warning" onclick="checkConflicts()">
+                <i class="fas fa-exclamation-triangle"></i> Check Conflicts
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="card features-card">
+    <h3><i class="fas fa-star"></i> Features</h3>
+    <div class="features-grid">
+        <div class="feature">
+            <i class="fas fa-brain"></i>
+            <h4>AI-Powered</h4>
+            <p>Uses Google Gemini to understand natural language</p>
+        </div>
+        <div class="feature">
+            <i class="fas fa-sync-alt"></i>
+            <h4>Recurring Events</h4>
+            <p>Supports daily, weekly, monthly patterns</p>
+        </div>
+        <div class="feature">
+            <i class="fas fa-exclamation-circle"></i>
+            <h4>Conflict Detection</h4>
+            <p>Warns you about scheduling conflicts</p>
+        </div>
+        <div class="feature">
+            <i class="fas fa-palette"></i>
+            <h4>Color Coding</h4>
+            <p>Priority-based colors in your calendar</p>
+        </div>
+        <div class="feature">
+            <i class="fas fa-tags"></i>
+            <h4>Smart Categorization</h4>
+            <p>Auto-categorizes work, personal, health, etc.</p>
+        </div>
+        <div class="feature">
+            <i class="fas fa-calendar-check"></i>
+            <h4>Google Calendar</h4>
+            <p>Seamless integration with your calendar</p>
+        </div>
+    </div>
+</div>
+
+<script>
+document.getElementById('taskForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const text = document.getElementById('taskInput').value;
+    const useMock = document.getElementById('useMock').checked;
+
+    if (!text.trim()) {
+        showNotification('Please enter some tasks', 'error');
+        return;
+    }
+
+    showLoading(true);
+
+    try {
+        const response = await fetch('/api/process', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ text, use_mock: useMock })
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            displayTasks(data.data.tasks);
+            showNotification(`Successfully processed ${data.data.count} task(s)!`, 'success');
+        } else {
+            showNotification(data.error || 'Failed to process tasks', 'error');
+        }
+    } catch (error) {
+        showNotification('Error: ' + error.message, 'error');
+    } finally {
+        showLoading(false);
+    }
+});
+
+function displayTasks(tasks) {
+    const preview = document.getElementById('tasksPreview');
+    const actions = document.getElementById('taskActions');
+
+    if (tasks.length === 0) {
+        preview.innerHTML = `
+            <div class="empty-state">
+                <i class="fas fa-inbox"></i>
+                <p>No tasks found.</p>
+            </div>
+        `;
+        actions.style.display = 'none';
+        return;
+    }
+
+    let html = '<div class="task-list">';
+
+    tasks.forEach((task, index) => {
+        const priorityColor = {
+            'high': '#ef4444',
+            'medium': '#f59e0b',
+            'low': '#10b981'
+        }[task.priority] || '#3b82f6';
+
+        const categoryIcon = {
+            'work': 'briefcase',
+            'personal': 'user',
+            'health': 'heartbeat',
+            'social': 'users',
+            'learning': 'book'
+        }[task.category] || 'tag';
+
+        html += `
+            <div class="task-item" style="border-left: 4px solid ${priorityColor}">
+                <div class="task-header">
+                    <h4><i class="fas fa-${categoryIcon}"></i> ${task.title}</h4>
+                    <span class="badge badge-${task.priority}">${task.priority}</span>
+                </div>
+                <div class="task-details">
+                    <p><i class="fas fa-clock"></i> ${formatDateTime(task.start_time)} (${task.duration_minutes} min)</p>
+                    <p><i class="fas fa-tag"></i> ${task.category}</p>
+                    ${task.description ? `<p class="task-description">${task.description}</p>` : ''}
+                    ${task.recurrence ? `<p><i class="fas fa-sync-alt"></i> Recurring: ${task.recurrence.frequency}</p>` : ''}
+                </div>
+            </div>
+        `;
+    });
+
+    html += '</div>';
+    preview.innerHTML = html;
+    actions.style.display = 'flex';
+}
+
+function clearInput() {
+    document.getElementById('taskInput').value = '';
+    document.getElementById('useMock').checked = false;
+}
+
+async function exportToCalendar() {
+    if (!confirm('Export all tasks to Google Calendar?')) return;
+
+    showLoading(true);
+
+    try {
+        const response = await fetch('/api/export', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ use_mock: document.getElementById('useMock').checked })
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            showNotification(data.message, 'success');
+        } else {
+            showNotification(data.message || 'Export failed', 'error');
+        }
+    } catch (error) {
+        showNotification('Error: ' + error.message, 'error');
+    } finally {
+        showLoading(false);
+    }
+}
+
+async function checkConflicts() {
+    showLoading(true);
+
+    try {
+        const response = await fetch('/api/conflicts', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            if (data.has_conflicts) {
+                let message = `Found ${data.conflicts.length} conflict(s):\n\n`;
+                data.conflicts.forEach(c => {
+                    message += `• ${c.task_title} conflicts with ${c.conflicts.length} event(s)\n`;
+                });
+                showNotification(message, 'warning');
+            } else {
+                showNotification('No conflicts found! ✓', 'success');
+            }
+        } else {
+            showNotification(data.error || 'Failed to check conflicts', 'error');
+        }
+    } catch (error) {
+        showNotification('Error: ' + error.message, 'error');
+    } finally {
+        showLoading(false);
+    }
+}
+
+function formatDateTime(isoString) {
+    const date = new Date(isoString);
+    return date.toLocaleString('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit'
+    });
+}
+</script>
+{% endblock %}

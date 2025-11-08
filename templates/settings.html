@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+
+{% block title %}Settings - Autonomous Personal Organizer{% endblock %}
+
+{% block content %}
+<div class="header">
+    <h1><i class="fas fa-cog"></i> Settings</h1>
+    <p class="subtitle">Configuration and system status</p>
+</div>
+
+<div class="grid-2">
+    <div class="card">
+        <h3><i class="fas fa-check-circle"></i> System Status</h3>
+
+        <div id="systemStatus">
+            <div class="loading-state">
+                <i class="fas fa-spinner fa-spin"></i>
+                <p>Checking configuration...</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3><i class="fas fa-info-circle"></i> Quick Links</h3>
+
+        <div class="links-list">
+            <a href="https://platform.openai.com/api-keys" target="_blank" class="link-item">
+                <i class="fas fa-key"></i>
+                <div>
+                    <strong>OpenAI API Keys</strong>
+                    <p>Manage your API keys</p>
+                </div>
+                <i class="fas fa-external-link-alt"></i>
+            </a>
+
+            <a href="https://console.cloud.google.com/" target="_blank" class="link-item">
+                <i class="fas fa-cloud"></i>
+                <div>
+                    <strong>Google Cloud Console</strong>
+                    <p>Manage Calendar API credentials</p>
+                </div>
+                <i class="fas fa-external-link-alt"></i>
+            </a>
+
+            <a href="https://calendar.google.com" target="_blank" class="link-item">
+                <i class="fas fa-calendar-alt"></i>
+                <div>
+                    <strong>Google Calendar</strong>
+                    <p>View your calendar</p>
+                </div>
+                <i class="fas fa-external-link-alt"></i>
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <h3><i class="fas fa-book"></i> Documentation</h3>
+
+    <div class="docs-grid">
+        <div class="doc-card">
+            <i class="fas fa-rocket"></i>
+            <h4>Quick Start</h4>
+            <p>Get started in 5 minutes</p>
+            <span class="file-name">QUICKSTART.md</span>
+        </div>
+        <div class="doc-card">
+            <i class="fas fa-cloud"></i>
+            <h4>Google Setup</h4>
+            <p>Complete Google Calendar API setup</p>
+            <span class="file-name">GOOGLE_SETUP.md</span>
+        </div>
+        <div class="doc-card">
+            <i class="fas fa-star"></i>
+            <h4>Features</h4>
+            <p>Full feature documentation</p>
+            <span class="file-name">FEATURES.md</span>
+        </div>
+        <div class="doc-card">
+            <i class="fas fa-book-open"></i>
+            <h4>README</h4>
+            <p>Complete reference guide</p>
+            <span class="file-name">README.md</span>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <h3><i class="fas fa-palette"></i> Color Reference</h3>
+
+    <div class="color-reference">
+        <div class="color-item">
+            <div class="color-swatch" style="background: #ef4444;"></div>
+            <div>
+                <strong>High Priority</strong>
+                <p>Red events in calendar</p>
+            </div>
+        </div>
+        <div class="color-item">
+            <div class="color-swatch" style="background: #f59e0b;"></div>
+            <div>
+                <strong>Medium Priority</strong>
+                <p>Yellow events in calendar</p>
+            </div>
+        </div>
+        <div class="color-item">
+            <div class="color-swatch" style="background: #10b981;"></div>
+            <div>
+                <strong>Low Priority</strong>
+                <p>Green events in calendar</p>
+            </div>
+        </div>
+        <div class="color-item">
+            <div class="color-swatch" style="background: #3b82f6;"></div>
+            <div>
+                <strong>Default</strong>
+                <p>Blue events in calendar</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', checkSystemStatus);
+
+async function checkSystemStatus() {
+    const container = document.getElementById('systemStatus');
+
+    try {
+        const response = await fetch('/api/config');
+        const data = await response.json();
+
+        let html = '<div class="status-list">';
+
+        // OpenAI Status
+        html += `
+            <div class="status-item ${data.openai_configured ? 'status-ok' : 'status-error'}">
+                <i class="fas fa-${data.openai_configured ? 'check-circle' : 'times-circle'}"></i>
+                <div>
+                    <strong>OpenAI API</strong>
+                    <p>${data.openai_configured ? `Configured (${data.openai_model})` : 'Not configured'}</p>
+                </div>
+            </div>
+        `;
+
+        // Google Calendar Status
+        html += `
+            <div class="status-item ${data.google_credentials_exist ? 'status-ok' : 'status-error'}">
+                <i class="fas fa-${data.google_credentials_exist ? 'check-circle' : 'times-circle'}"></i>
+                <div>
+                    <strong>Google Calendar</strong>
+                    <p>${data.google_credentials_exist ? 'Credentials found' : 'Credentials missing'}</p>
+                </div>
+            </div>
+        `;
+
+        html += '</div>';
+
+        if (!data.openai_configured || !data.google_credentials_exist) {
+            html += `
+                <div class="warning-box mt-3">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <div>
+                        <p><strong>Setup Required:</strong></p>
+                        <ul>
+                            ${!data.openai_configured ? '<li>Add OPENAI_API_KEY to .env file</li>' : ''}
+                            ${!data.google_credentials_exist ? '<li>Download credentials.json from Google Cloud Console</li>' : ''}
+                        </ul>
+                        <p>See QUICKSTART.md for detailed instructions.</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        container.innerHTML = html;
+    } catch (error) {
+        container.innerHTML = `
+            <div class="error-box">
+                <i class="fas fa-times-circle"></i>
+                <p>Error checking status: ${error.message}</p>
+            </div>
+        `;
+    }
+}
+</script>
+{% endblock %}

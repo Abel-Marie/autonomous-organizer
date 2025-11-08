@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+
+{% block title %}Tasks Dashboard - Autonomous Personal Organizer{% endblock %}
+
+{% block content %}
+<div class="header">
+    <h1><i class="fas fa-list"></i> Tasks Dashboard</h1>
+    <p class="subtitle">Manage and organize your tasks</p>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h3>Your Tasks</h3>
+        <div class="button-group">
+            <button class="btn btn-primary" onclick="loadTasks(1)">
+                <i class="fas fa-sync-alt"></i> Refresh
+            </button>
+        </div>
+    </div>
+
+    <!-- Search and Filters -->
+    <div style="padding: 20px; border-bottom: 1px solid #e5e7eb;">
+        <div style="display: flex; gap: 15px; flex-wrap: wrap; align-items: center;">
+            <!-- Search Box -->
+            <div style="flex: 1; min-width: 250px;">
+                <input
+                    type="text"
+                    id="searchInput"
+                    placeholder="Search tasks... (Ctrl+K)"
+                    oninput="searchTasks(this.value)"
+                    style="width: 100%; padding: 10px 15px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
+                />
+            </div>
+
+            <!-- Priority Filter -->
+            <div>
+                <select
+                    onchange="filterByPriority(this.value)"
+                    style="padding: 10px 15px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
+                >
+                    <option value="all">All Priorities</option>
+                    <option value="high">High Priority</option>
+                    <option value="medium">Medium Priority</option>
+                    <option value="low">Low Priority</option>
+                </select>
+            </div>
+
+            <!-- Category Filter -->
+            <div>
+                <select
+                    onchange="filterByCategory(this.value)"
+                    style="padding: 10px 15px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
+                >
+                    <option value="all">All Categories</option>
+                    <option value="work">Work</option>
+                    <option value="personal">Personal</option>
+                    <option value="health">Health</option>
+                    <option value="social">Social</option>
+                    <option value="learning">Learning</option>
+                    <option value="other">Other</option>
+                </select>
+            </div>
+
+            <!-- Sort By -->
+            <div>
+                <select
+                    onchange="sortTasks(this.value)"
+                    style="padding: 10px 15px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;"
+                >
+                    <option value="start_time">Sort by Time</option>
+                    <option value="priority">Sort by Priority</option>
+                    <option value="title">Sort by Title</option>
+                    <option value="created_at">Sort by Created</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <div id="tasksContainer">
+        <div class="loading-state">
+            <i class="fas fa-spinner fa-spin"></i>
+            <p>Loading tasks...</p>
+        </div>
+    </div>
+
+    <!-- Pagination -->
+    <div id="pagination" style="padding: 20px; text-align: center;"></div>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <i class="fas fa-tasks stat-icon"></i>
+        <div class="stat-content">
+            <h3 id="totalTasks">0</h3>
+            <p>Total Tasks</p>
+        </div>
+    </div>
+    <div class="stat-card high-priority">
+        <i class="fas fa-exclamation-circle stat-icon"></i>
+        <div class="stat-content">
+            <h3 id="highPriority">0</h3>
+            <p>High Priority</p>
+        </div>
+    </div>
+    <div class="stat-card recurring">
+        <i class="fas fa-sync-alt stat-icon"></i>
+        <div class="stat-content">
+            <h3 id="recurringTasks">0</h3>
+            <p>Recurring</p>
+        </div>
+    </div>
+    <div class="stat-card categories">
+        <i class="fas fa-tags stat-icon"></i>
+        <div class="stat-content">
+            <h3 id="categories">0</h3>
+            <p>Categories</p>
+        </div>
+    </div>
+</div>
+
+<script>
+// Stats update function
+async function updateStats() {
+    try {
+        const response = await fetch('/api/stats');
+        const result = await response.json();
+
+        if (result.success) {
+            const stats = result.data;
+            document.getElementById('totalTasks').textContent = stats.total_tasks;
+            document.getElementById('highPriority').textContent = stats.high_priority;
+            document.getElementById('recurringTasks').textContent = stats.recurring;
+            document.getElementById('categories').textContent = stats.unique_categories;
+        }
+    } catch (error) {
+        console.error('Error loading stats:', error);
+    }
+}
+
+// Load stats when tasks are loaded
+document.addEventListener('DOMContentLoaded', () => {
+    updateStats();
+    // Tasks will be loaded by app_enhanced.js
+});
+</script>
+{% endblock %}
